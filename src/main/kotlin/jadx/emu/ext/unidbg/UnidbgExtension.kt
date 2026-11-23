@@ -14,6 +14,7 @@ class UnidbgExtension : EmuExtension {
         "Native backend (unidbg)",
         "Runs JNI methods of an app's native libraries in unidbg, for other extensions to use",
         ExtensionMode.ON_DEMAND,
+        requiredEmuVersion = "0.3.0",
     )
 
     override fun init(ctx: EmuExtensionContext) {

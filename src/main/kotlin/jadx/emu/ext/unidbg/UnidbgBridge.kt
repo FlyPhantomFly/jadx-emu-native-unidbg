@@ -2,6 +2,7 @@ package jadx.emu.ext.unidbg
 
 import jadx.plugins.emu.exec.NativeBridge
 import jadx.plugins.emu.exec.NotHandled
+import jadx.plugins.emu.exec.runtime.DvmObject
 import jadx.plugins.emu.exec.runtime.UnknownVal
 import org.slf4j.Logger
 
@@ -21,6 +22,14 @@ internal class UnidbgBridge(
         if (key !in allowed) return NotHandled
         if (args.any { it is UnknownVal } || receiver is UnknownVal) {
             log.debug("unidbg: {}{} skipped, an argument is unknown", key, signature)
+            return NotHandled
+        }
+        // The backend cannot reproduce an instance's fields in the emulated VM, so a receiver that carries
+        // state would get silently replaced by a fresh object and a field-reading native would answer with
+        // plausible but wrong data. Refusing it (NotHandled) is the honest result; a field-less receiver and
+        // non-Dvm receivers (host objects, the standalone runner's marker) keep running as before.
+        if (receiver is DvmObject && receiver.fields.isNotEmpty()) {
+            log.debug("unidbg: {}{} skipped, the receiver carries {} field(s) the backend cannot reproduce", key, signature, receiver.fields.size)
             return NotHandled
         }
         return try {

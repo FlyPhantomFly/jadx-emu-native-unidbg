@@ -1,6 +1,7 @@
 package jadx.emu.ext.unidbg
 
 import jadx.plugins.emu.exec.NotHandled
+import jadx.plugins.emu.exec.runtime.DvmObject
 import jadx.plugins.emu.exec.runtime.UnknownVal
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -62,6 +63,21 @@ class UnidbgBridgeTest {
         val f = Fake()
         assertSame(NotHandled, bridge(f).call("com/foo/Bar", "decrypt", "(I)I", listOf(1), UnknownVal("Lcom/foo/Bar;")))
         assertTrue(f.calls.isEmpty())
+    }
+
+    @Test
+    fun anInstanceReceiverWithFieldsIsRefusedRatherThanRunAgainstAFreshObject() {
+        val f = Fake()
+        val recv = DvmObject("Lcom/foo/Bar;").apply { fields["key"] = 7 }
+        assertSame(NotHandled, bridge(f).call("com/foo/Bar", "decrypt", "(I)I", listOf(1), recv))
+        assertTrue(f.calls.isEmpty())
+    }
+
+    @Test
+    fun anInstanceReceiverWithoutFieldsStillRuns() {
+        val f = Fake(result = "plain")
+        assertEquals("plain", bridge(f).call("com/foo/Bar", "decrypt", "(I)Ljava/lang/String;", listOf(1), DvmObject("Lcom/foo/Bar;")))
+        assertEquals(1, f.calls.size)
     }
 
     @Test

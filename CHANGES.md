@@ -1,5 +1,14 @@
 # Changes
 
+## 0.1.2
+
+- A receiver that carries fields (an engine `DvmObject` with state) is now refused with `NotHandled` instead of being silently replaced by a fresh unidbg object — a field-reading native would otherwise return a plausible but wrong answer. Field-less receivers and non-Dvm receivers (host objects, the standalone runner's marker) behave exactly as before.
+- `requiredEmuVersion` declared as `0.3.0` (the backend uses the 0.3.0 `NativeBackend`/`NativeRequest` API, so the engine's compatibility gate can police it).
+- Two regression tests cover the receiver guard.
+- Real-target evidence: the standalone runner executed Target 2026.44.0's exported `BLECore.decrypt(IIII)J` (`libmodule-interface.so`), argument-dependent results (`4912760` / `8371127`).
+
+# Changes
+
 ## 0.1.1
 
 Fixed the build. The tests need smali, which is hosted on Google's Maven repository, and the build file didn't list it, so `./gradlew test` and `scripts/deploy.sh` stopped at compiling the tests. No code changed.
