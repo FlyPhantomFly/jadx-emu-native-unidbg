@@ -34,7 +34,7 @@ Only the methods you name run. Every other native method behaves as if there wer
 
 Arguments after the signature are typed: `i:7` int, `j:7` long, `z:true` boolean, `s:text` String, `b:00ff` byte[]. Put `--instance` first for a non-static method. `UNIDBG_VERBOSE=1` turns on unidbg's tracing.
 
-The jar ships no SLF4J provider, so a standalone run logs through a no-op logger. To see the backend's own debug lines, add one on the classpath, for example `-cp <jar>:slf4j-simple-2.0.17.jar`. (Real-target proof: Target 2026.44.0 exports `BLECore.decrypt(IIII)J` in `libmodule-interface.so`, which is in the arm64 split, not `base.apk` — the runner computed `4912760` and `8371127` for `(1,2,3,4)` / `(5,6,7,8)`.)
+The jar ships no SLF4J provider, so a standalone run logs through a no-op logger. To see the backend's own debug lines, add one on the classpath, for example `-cp <jar>:slf4j-simple-2.0.17.jar`. (Real-target proof: Target 2026.44.0 exports `BLECore.decrypt(IIII)J` in `libmodule-interface.so`, which is in the arm64 split, not `base.apk`; the runner computed `4912760` and `8371127` for `(1,2,3,4)` / `(5,6,7,8)`.)
 
 ## What it handles
 
