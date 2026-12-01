@@ -9,7 +9,7 @@ plugins {
 version = System.getenv("VERSION") ?: "0.1.2"
 
 // Built against io.github.flyphantomfly:jadx-emu, resolved from ~/.m2 (publish it with the engine's own build).
-val emuVersion = System.getenv("EMU_VERSION") ?: "0.3.0"
+val emuVersion = System.getenv("EMU_VERSION") ?: "0.4.4"
 
 // unidbg 0.9.8 falls back to its built-in Unicorn CPU. 0.9.9 needs the unicorn2 module as well:
 // build with UNIDBG_VERSION=0.9.9 UNIDBG_UNICORN2=true.
