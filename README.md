@@ -6,13 +6,13 @@ On its own it does nothing. It registers itself as the backend `unidbg`, and an 
 
 ## Install
 
-You need the jadx-emu 0.3.0 engine installed and published to `~/.m2`. See its README.
+You need the jadx-emu 0.4.4 engine installed and published to `~/.m2`. See its README.
 
 ```
 ./scripts/deploy.sh
 ```
 
-That runs the tests, builds the jar and puts it in the jadx-emu extensions folder. The jar is around 27 MB because unidbg and its libraries are bundled, and jadx doesn't have them. Restart jadx. The log should show `registered native backend 'unidbg'`.
+That runs the tests, builds the jar and puts it in the jadx-emu extensions folder. The jar is around 29 MB because unidbg and its libraries are bundled, and jadx doesn't have them. Restart jadx. The log should show `registered native backend 'unidbg'`.
 
 ## Use it from an extension
 
