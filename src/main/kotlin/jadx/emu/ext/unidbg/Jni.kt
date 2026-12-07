@@ -38,4 +38,25 @@ internal object Jni {
 
     /** Whether [s] looks like `Lcom/foo/Bar;->decrypt`. */
     fun isMethodKey(s: String): Boolean = METHOD_KEY.matches(s)
+
+    /**
+     * Which bitness an ELF file claims, from its header's e_machine field: 64 for ARM64 (EM_AARCH64),
+     * 32 for ARM (EM_ARM), null when the header is truncated, not an ELF, or names another machine.
+     * Both byte orders are read (the e_ident EI_DATA byte at offset 5 says which).
+     */
+    fun elfBitness(header: ByteArray): Int? {
+        if (header.size < 20) return null
+        if (header[0] != 0x7F.toByte() || header[1] != 'E'.code.toByte() ||
+            header[2] != 'L'.code.toByte() || header[3] != 'F'.code.toByte()) return null
+        val m = if (header[5].toInt() == 2) {   // big endian
+            ((header[18].toInt() and 0xff) shl 8) or (header[19].toInt() and 0xff)
+        } else {
+            (header[18].toInt() and 0xff) or ((header[19].toInt() and 0xff) shl 8)
+        }
+        return when (m) {
+            183 -> 64    // EM_AARCH64
+            40 -> 32     // EM_ARM
+            else -> null
+        }
+    }
 }

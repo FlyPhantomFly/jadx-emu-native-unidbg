@@ -24,7 +24,9 @@ class UnidbgBridgeTest {
     private val log = LoggerFactory.getLogger("test")
     private val allowed = setOf("Lcom/foo/Bar;->decrypt")
 
-    private fun bridge(f: Fake) = UnidbgBridge(allowed, f, log)
+    private fun bridge(f: Fake) = UnidbgBridge(allowed, f, BackendOptions(), log)
+
+    private fun relaxed(f: Fake) = UnidbgBridge(allowed, f, BackendOptions(allowStatefulReceivers = true), log)
 
     @Test
     fun anAllowedMethodRunsAndItsResultIsReturned() {
@@ -74,6 +76,34 @@ class UnidbgBridgeTest {
     }
 
     @Test
+    fun aStatefulReceiverRunsOnAFreshObjectWhenTheOptionIsSet() {
+        val f = Fake(result = "plain")
+        val recv = DvmObject("Lcom/foo/Bar;").apply { fields["key"] = 7 }
+        assertEquals("plain", relaxed(f).call("com/foo/Bar", "decrypt", "(I)Ljava/lang/String;", listOf(1), recv))
+        assertEquals(1, f.calls.size)
+    }
+
+    @Test
+    fun aRefusalIsLoggedOncePerMethod() {
+        val f = Fake()
+        val recv = DvmObject("Lcom/foo/Bar;").apply { fields["key"] = 7 }
+        val b = bridge(f)
+        repeat(3) { assertSame(NotHandled, b.call("com/foo/Bar", "decrypt", "(I)I", listOf(1), recv)) }
+        assertTrue(f.calls.isEmpty())
+    }
+
+    @Test
+    fun aCrashRetiresTheRunnerForLaterCalls() {
+        val f = Fake(failure = IllegalStateException("emulator state broken"))
+        val b = bridge(f)
+        assertSame(NotHandled, b.call("com/foo/Bar", "decrypt", "(I)I", listOf(1), null))
+        assertEquals(1, f.calls.size)
+        // after the crash the runner is dead: later calls never reach it
+        assertSame(NotHandled, b.call("com/foo/Bar", "decrypt", "(I)I", listOf(1), null))
+        assertEquals(1, f.calls.size)
+    }
+
+    @Test
     fun anInstanceReceiverWithoutFieldsStillRuns() {
         val f = Fake(result = "plain")
         assertEquals("plain", bridge(f).call("com/foo/Bar", "decrypt", "(I)Ljava/lang/String;", listOf(1), DvmObject("Lcom/foo/Bar;")))
@@ -82,7 +112,7 @@ class UnidbgBridgeTest {
 
     @Test
     fun aFailureInsideTheRunnerBecomesNotHandledEveryTime() {
-        val f = Fake(failure = IllegalStateException("boom"))
+        val f = Fake(failure = IllegalArgumentException("bad arg"))
         val b = bridge(f)
         repeat(3) { assertSame(NotHandled, b.call("com/foo/Bar", "decrypt", "(I)I", listOf(1), null)) }
         assertEquals(3, f.calls.size)

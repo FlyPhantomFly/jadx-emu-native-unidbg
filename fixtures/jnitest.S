@@ -9,9 +9,15 @@
 //   static native byte[]  same(byte[])          returns its argument
 //   native int            bump(int)             instance method, x + 100
 //   static native void    touch()               does nothing; for the void path
+//   static native void    spinForever()         never returns; the N1 watchdog fixture
+//   static native byte    narrowByte()          w0 = 0x180; a jbyte must read as -128 (N2)
+//   static native short   narrowShort()         w0 = 0x18000; a jshort must read as -32768 (N2)
+//   static native char    narrowChar()          w0 = 0x18000; a jchar must read as 0x8000 (N2)
+//   static native boolean narrowBool()          w0 = 2; a jboolean must read as true (N2)
 //
-// Build: scripts/build-fixture.sh (needs aarch64-linux-gnu binutils). The result is checked in as
-// src/test/resources/libjnitest.so so the tests don't need a toolchain.
+// Build: scripts/build-fixture.sh (aarch64 GNU binutils, or the NDK's clang when they are not
+// installed - see the script). The result is checked in as src/test/resources/libjnitest.so so
+// the tests don't need a toolchain.
 
     .text
     .align 2
@@ -99,3 +105,37 @@ enc_table:
     .byte 0x3b, 0x36, 0x2a, 0x32, 0x3b, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a    // "alpha" xor 0x5a
     .byte 0x38, 0x28, 0x3b, 0x2c, 0x35, 0x77, 0x31, 0x3f, 0x23, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a    // "bravo-key" xor 0x5a
     .byte 0x12, 0x3f, 0x36, 0x36, 0x35, 0x76, 0x7a, 0x2f, 0x34, 0x33, 0x3e, 0x38, 0x3d, 0x7b, 0x5a, 0x5a    // "Hello, unidbg!" xor 0x5a
+
+// N1: spins forever - a native that never returns must be cut off by a watchdog, not hang the
+// calling VM (the engine deadline cannot interrupt a native call).
+    .global Java_jnitest_Native_spinForever
+    .type Java_jnitest_Native_spinForever, %function
+Java_jnitest_Native_spinForever:
+1:  b       1b
+
+// N2: narrow returns with garbage in the upper bits of w0. ART narrows the return to the
+// declared jtype (sign-extends jbyte/jshort, zero-extends jchar/jboolean), so the upper bits
+// must not leak into the Java value. The extension must normalise the same way.
+    .global Java_jnitest_Native_narrowByte
+    .type Java_jnitest_Native_narrowByte, %function
+Java_jnitest_Native_narrowByte:
+    mov     w0, #0x180                 // 384 - a jbyte must read as -128
+    ret
+
+    .global Java_jnitest_Native_narrowShort
+    .type Java_jnitest_Native_narrowShort, %function
+Java_jnitest_Native_narrowShort:
+    mov     w0, #0x18000               // 98304 - a jshort must read as -32768
+    ret
+
+    .global Java_jnitest_Native_narrowChar
+    .type Java_jnitest_Native_narrowChar, %function
+Java_jnitest_Native_narrowChar:
+    mov     w0, #0x18000               // 98304 - a jchar must read as 0x8000
+    ret
+
+    .global Java_jnitest_Native_narrowBool
+    .type Java_jnitest_Native_narrowBool, %function
+Java_jnitest_Native_narrowBool:
+    mov     w0, #2                     // 2 - a jboolean must read as true (1)
+    ret

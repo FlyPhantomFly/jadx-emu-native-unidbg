@@ -5,9 +5,10 @@ internal data class BackendOptions(
     val sdk: Int = 23,
     val verbose: Boolean = false,
     val jniOnLoad: Boolean = true,
+    val allowStatefulReceivers: Boolean = false,
 ) {
     companion object {
-        val KNOWN = listOf("sdk", "verbose", "jni-onload")
+        val KNOWN = listOf("sdk", "verbose", "jni-onload", "allow-stateful-receivers")
 
         fun parse(raw: Map<String, String>): BackendOptions {
             val unknown = raw.keys - KNOWN.toSet()
@@ -17,6 +18,7 @@ internal data class BackendOptions(
                 sdk = raw["sdk"]?.let { it.trim().toIntOrNull() ?: throw IllegalArgumentException("option sdk must be a number, got '$it'") } ?: defaults.sdk,
                 verbose = flag(raw, "verbose", defaults.verbose),
                 jniOnLoad = flag(raw, "jni-onload", defaults.jniOnLoad),
+                allowStatefulReceivers = flag(raw, "allow-stateful-receivers", defaults.allowStatefulReceivers),
             )
         }
 

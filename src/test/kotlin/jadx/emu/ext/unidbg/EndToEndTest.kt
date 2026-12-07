@@ -89,6 +89,7 @@ class EndToEndTest {
 
     private val backend = UnidbgBackend(LoggerFactory.getLogger("test"))
     private lateinit var apk: File
+    private lateinit var apk32: File
     private lateinit var engine: EngineContext
 
     @BeforeAll
@@ -96,6 +97,9 @@ class EndToEndTest {
         apk = File.createTempFile("jnitest", ".apk")
         val so = javaClass.getResourceAsStream("/libjnitest.so")!!.readBytes()
         ZipOutputStream(apk.outputStream()).use { z -> z.putNextEntry(ZipEntry("lib/arm64-v8a/libjnitest.so")); z.write(so); z.closeEntry() }
+        apk32 = File.createTempFile("jnitest32", ".apk")
+        val so32 = javaClass.getResourceAsStream("/libjnitest32.so")!!.readBytes()
+        ZipOutputStream(apk32.outputStream()).use { z -> z.putNextEntry(ZipEntry("lib/armeabi-v7a/libjnitest32.so")); z.write(so32); z.closeEntry() }
         engine = EngineContext(source, ExecLimits(maxSteps = 200_000, maxMillis = 30_000, maxDepth = 32), HostBoundary(), Hooks())
     }
 
@@ -103,6 +107,7 @@ class EndToEndTest {
     fun tearDown() {
         backend.closeAll()
         apk.delete()
+        apk32.delete()
     }
 
     private fun run(method: String, methods: Set<String>, vararg args: Any?): Any? {
@@ -111,7 +116,20 @@ class EndToEndTest {
         return vm.invoke(EmuTestDex.method(source, "LApp;", method), args.toList())
     }
 
+    /** The same emulated app, but the lib directory is an arm32 library; the bitness comes from the ELF header via the ABI. */
+    private fun run32(method: String, methods: Set<String>, vararg args: Any?): Any? {
+        val bridge = backend.open(NativeRequest(apk32, methods, listOf("libjnitest32.so"), "armeabi-v7a"))
+        val vm = engine.newVm(engine.limits, androidEnvUnknown = false, nativeBridge = bridge)
+        return vm.invoke(EmuTestDex.method(source, "LApp;", method), args.toList())
+    }
+
     private val some = setOf("triple", "isEven", "name", "length", "mulLong").map { "Ljnitest/Native;->$it" }.toSet()
+
+    @Test
+    fun theSameAppAlsoRunsAgainstTheArm32Library() {
+        assertEquals(22, run32("tripleThenAddOne(I)I", some, 7))
+        assertEquals(true, run32("even(I)Z", some, 6))
+    }
 
     @Test
     fun aDecryptedStringComesBackIntoTheEmulatedApp() {

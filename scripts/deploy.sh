@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Test, build and install the backend as the only jadx-emu-native-unidbg jar in the jadx-emu extensions folder.
 # Usage: scripts/deploy.sh [version]
-# The jadx-emu engine (EMU_VERSION, default 0.3.0) has to be in ~/.m2 already.
+# The jadx-emu engine (the version the build pins, see build.gradle.kts) has to be in ~/.m2 already.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 EXT="$HOME/.config/jadx/plugins-data/jadx-emu/extensions"

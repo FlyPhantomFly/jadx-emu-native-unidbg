@@ -30,13 +30,13 @@ internal class UnidbgRunner(
     private fun ready(): Pair<AndroidEmulator, VM> {
         loadError?.let { throw IllegalStateException("libraries failed to load earlier: ${it.message}", it) }
         emulator?.let { return it to vm!! }
+        var emu: AndroidEmulator? = null
         try {
-            val emu = builder().build()
-            emu.memory.setLibraryResolver(AndroidResolver(options.sdk))
-            val v = emu.createDalvikVM()
+            val e = builder().build()
+            emu = e
+            e.memory.setLibraryResolver(AndroidResolver(options.sdk))
+            val v = e.createDalvikVM()
             v.setVerbose(options.verbose)
-            emulator = emu
-            vm = v
             for (lib in libs.asReversed()) {       // dependencies first, the primary library last
                 try {
                     v.loadLibrary(lib, options.jniOnLoad)
@@ -44,10 +44,12 @@ internal class UnidbgRunner(
                     throw IllegalStateException("could not load ${lib.name}: $t", t)
                 }
             }
-            return emu to v
+            emulator = e                            // the fields are only set once everything succeeded
+            vm = v
+            return e to v
         } catch (t: Throwable) {
             loadError = t
-            runCatching { emulator?.close() }
+            runCatching { emu?.close() }            // close the LOCAL emulator on any failure path (N4)
             emulator = null
             throw t
         }

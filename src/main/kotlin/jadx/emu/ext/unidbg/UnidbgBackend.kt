@@ -23,6 +23,7 @@ internal class UnidbgBackend(private val log: Logger) : NativeBackend {
         }
         val options = BackendOptions.parse(request.options)
         val dir = Files.createTempDirectory("jadx-emu-unidbg").toFile()
+        dir.deleteOnExit()   // fallback: closed runners remove it in close(); this covers crashed JVM exits
         val libs = try {
             ApkLibs.extract(request.apk, request.abi, request.libs, dir)
         } catch (t: Throwable) {
@@ -32,7 +33,7 @@ internal class UnidbgBackend(private val log: Logger) : NativeBackend {
         log.info("unidbg: {} library(ies) from {} [{}], will run {} method(s)", libs.size, request.apk.name, request.abi, request.methods.size)
         val runner = UnidbgRunner(libs, is64, options, dir)
         synchronized(runners) { runners += runner }
-        return UnidbgBridge(request.methods, runner, log)
+        return UnidbgBridge(request.methods, runner, options, log)
     }
 
     fun closeAll() {

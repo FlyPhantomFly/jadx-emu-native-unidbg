@@ -1,13 +1,21 @@
 # Changes
 
+## 0.1.3
+
+- The stateful-receiver refusal is now opt-in instead of absolute: the `allow-stateful-receivers` backend option runs a field-carrying receiver on a fresh object for callers who accept that the fields are not reproduced. Refusal stays the default. Each refusal is logged once per method at INFO (it used to be a DEBUG line nobody saw), and a relaxed run says so once per method too. The unpacker's diagnosis names the option on a zero-recovery run.
+- The standalone runner reads the emulator bitness from the .so's ELF header (arm or arm64) instead of hardcoding a 64-bit emulator, exits non-zero on a usage error or an unusable file, and a 32-bit test library (`libjnitest32.so`, built from `fixtures/jnitest32.S`) runs the same emulated app against arm32 code.
+- Resource handling: the emulator is closed on every `ready()` failure path, the extraction temp dir is registered with `deleteOnExit` as a fallback, and the runner list no longer grows without bound across `closeAll` calls.
+- A runner whose native crashed (anything other than a rejected argument) is retired: later calls are refused once per method instead of reusing an emulator whose state is no longer trustworthy. `reported` is synchronized, `Error` and `InterruptedException` no longer vanish (Errors propagate, interrupts are restored).
+- Docs: the duplicate `# Changes` heading is gone, the real-target proof note moved out of the SLF4J paragraph, the deploy script no longer names a stale engine default, and the allow-list is documented as name-based so every overload of a named method runs.
+- The engine pin moved to 0.4.4 in commit 977173b (2026-11-30, verified by that day's gates); no line was recorded at the time.
+- New tests: the option (refuse by default, run when set, refusal logged once), the crash retirement, the ELF bitness derivation (both checked-in fixtures plus synthetic headers), and the same emulated app running against the arm32 library.
+
 ## 0.1.2
 
 - A receiver that carries fields (an engine `DvmObject` with state) is now refused with `NotHandled` instead of being silently replaced by a fresh unidbg object — a field-reading native would otherwise return a plausible but wrong answer. Field-less receivers and non-Dvm receivers (host objects, the standalone runner's marker) behave exactly as before.
 - `requiredEmuVersion` declared as `0.3.0` (the backend uses the 0.3.0 `NativeBackend`/`NativeRequest` API, so the engine's compatibility gate can police it).
 - Two regression tests cover the receiver guard.
 - Real-target evidence: the standalone runner executed Target 2026.44.0's exported `BLECore.decrypt(IIII)J` (`libmodule-interface.so`), argument-dependent results (`4912760` / `8371127`).
-
-# Changes
 
 ## 0.1.1
 
