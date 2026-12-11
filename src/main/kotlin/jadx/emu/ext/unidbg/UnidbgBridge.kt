@@ -11,8 +11,9 @@ import org.slf4j.Logger
  * so natives that weren't asked for behave exactly as they would with no backend.
  *
  * A receiver that carries fields is refused by default: the backend cannot reproduce an instance's fields in the
- * emulated VM, so running the native on a fresh object can return plausible but wrong data. Callers that accept
- * that risk set the `allow-stateful-receivers` option; refusals and relaxed runs are logged once per method.
+ * emulated VM. A native that reads them from the fresh object fails (its JNI call is refused and reported), but one
+ * that only passes the receiver along could still act on the wrong object. Callers that accept that set the
+ * `allow-stateful-receivers` option; refusals and relaxed runs are logged once per method.
  */
 internal class UnidbgBridge(
     private val allowed: Set<String>,
@@ -55,7 +56,9 @@ internal class UnidbgBridge(
             result
         } catch (e: Exception) {
             if (e is InterruptedException) Thread.currentThread().interrupt()
-            val crash = e !is IllegalArgumentException && e !is UnsupportedOperationException
+            // a rejected argument or a JNI call the backend cannot serve leaves the emulator usable (unidbg unwinds
+            // the call); anything else, a call stopped at the limit included, leaves it mid-function
+            val crash = e !is IllegalArgumentException && e !is UnsupportedOperationException && e !is JniFailureException
             if (crash) {
                 // the emulator's state is no longer trustworthy: refuse everything after this
                 dead = true; deadReason = e.toString()

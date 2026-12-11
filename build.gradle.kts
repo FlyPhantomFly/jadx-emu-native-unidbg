@@ -6,7 +6,7 @@ plugins {
     application
 }
 
-version = System.getenv("VERSION") ?: "0.1.3"
+version = System.getenv("VERSION") ?: "0.1.4"
 
 // Built against io.github.flyphantomfly:jadx-emu, resolved from ~/.m2 (publish it with the engine's own build).
 val emuVersion = System.getenv("EMU_VERSION") ?: "0.4.4"

@@ -4,7 +4,9 @@ import com.github.unidbg.AndroidEmulator
 import com.github.unidbg.arm.backend.BackendFactory
 import com.github.unidbg.linux.android.AndroidEmulatorBuilder
 import com.github.unidbg.linux.android.AndroidResolver
+import com.github.unidbg.linux.android.dvm.AbstractJni
 import com.github.unidbg.linux.android.dvm.DvmObject
+import com.github.unidbg.linux.android.dvm.Jni as UnidbgJni
 import com.github.unidbg.linux.android.dvm.StringObject
 import com.github.unidbg.linux.android.dvm.VM
 import com.github.unidbg.linux.android.dvm.array.ByteArray as UnidbgByteArray
@@ -37,6 +39,10 @@ internal class UnidbgRunner(
             e.memory.setLibraryResolver(AndroidResolver(options.sdk))
             val v = e.createDalvikVM()
             v.setVerbose(options.verbose)
+            // The default JNI throws for every field, method and class it cannot serve. unidbg catches that exception
+            // inside the emulated call and returns -1 as if the native had answered, so the proxy keeps the first
+            // failure of each call and invoke() rethrows it: such a native fails loudly instead of answering -1.
+            v.setJni(recordingJni())
             for (lib in libs.asReversed()) {       // dependencies first, the primary library last
                 try {
                     v.loadLibrary(lib, options.jniOnLoad)
@@ -78,18 +84,81 @@ internal class UnidbgRunner(
         val cls = vm.resolveClass(className)
         val sig = method + signature          // unidbg wants "name(args)ret"
         val self: DvmObject<*>? = if (receiver != null) cls.newObject(null) else null
-        return when (val ret = Jni.returnType(signature)) {
+        jniFailure = null
+        val r = withLimit(emu, method + signature) { call(emu, cls, self, sig, signature, jniArgs) }
+        jniFailure?.let { throw JniFailureException("$method$signature: the native's JNI call failed: $it", it) }
+        return r
+    }
+
+    @Volatile private var jniFailure: Throwable? = null
+
+    private fun recordingJni(): UnidbgJni {
+        val base = object : AbstractJni() {}
+        return java.lang.reflect.Proxy.newProxyInstance(UnidbgJni::class.java.classLoader, arrayOf(UnidbgJni::class.java)) { _, m, a ->
+            try {
+                m.invoke(base, *(a ?: emptyArray()))
+            } catch (e: java.lang.reflect.InvocationTargetException) {
+                val cause = e.targetException
+                if (jniFailure == null) jniFailure = cause
+                throw cause
+            }
+        } as UnidbgJni
+    }
+
+    /**
+     * Runs [body] under the call limit. unidbg's own timeout does not end a call (its dispatcher starts the unfinished
+     * task again), so a watchdog stops the CPU at the deadline, repeating until the call has returned.
+     */
+    private fun <T> withLimit(emu: AndroidEmulator, what: String, body: () -> T): T {
+        if (options.maxCallMillis <= 0) return body()
+        val done = java.util.concurrent.atomic.AtomicBoolean(false)
+        val fired = java.util.concurrent.atomic.AtomicBoolean(false)
+        val dog = Thread({
+            try {
+                Thread.sleep(options.maxCallMillis)
+                while (!done.get()) {
+                    fired.set(true)
+                    runCatching { emu.backend.emu_stop() }
+                    Thread.sleep(20)
+                }
+            } catch (_: InterruptedException) {
+            }
+        }, "unidbg-call-limit").apply { isDaemon = true; start() }
+        try {
+            val r = body()
+            if (fired.get()) throw CallLimitException("$what ran past the call limit of ${options.maxCallMillis} ms (max-call-millis)")
+            return r
+        } catch (e: Exception) {
+            if (fired.get() && e !is CallLimitException) throw CallLimitException("$what ran past the call limit of ${options.maxCallMillis} ms (max-call-millis)")
+            throw e
+        } finally {
+            done.set(true)
+            dog.interrupt()
+        }
+    }
+
+    private fun call(emu: AndroidEmulator, cls: com.github.unidbg.linux.android.dvm.DvmClass, self: DvmObject<*>?, sig: String, signature: String, jniArgs: Array<Any>): Any? =
+        when (val ret = Jni.returnType(signature)) {
             "V" -> { if (self != null) self.callJniMethod(emu, sig, *jniArgs) else cls.callStaticJniMethod(emu, sig, *jniArgs); Unit }
-            "I", "S", "B", "C" -> if (self != null) self.callJniMethodInt(emu, sig, *jniArgs) else cls.callStaticJniMethodInt(emu, sig, *jniArgs)
+            // ART converts a JNI return to its declared type: jbyte and jshort sign-extend, jchar zero-extends,
+            // and a jboolean is the low byte, so 0x100 is false and 2 is true
+            "I", "S", "B", "C", "Z" -> {
+                val w = if (self != null) self.callJniMethodInt(emu, sig, *jniArgs) else cls.callStaticJniMethodInt(emu, sig, *jniArgs)
+                when (ret) {
+                    "B" -> w.toByte().toInt()
+                    "S" -> w.toShort().toInt()
+                    "C" -> w and 0xffff
+                    "Z" -> (w and 0xff) != 0
+                    else -> w
+                }
+            }
             "J" -> if (self != null) self.callJniMethodLong(emu, sig, *jniArgs) else cls.callStaticJniMethodLong(emu, sig, *jniArgs)
-            "Z" -> if (self != null) self.callJniMethodBoolean(emu, sig, *jniArgs) else cls.callStaticJniMethodBoolean(emu, sig, *jniArgs)
             "Ljava/lang/String;", "[B" -> {
                 val o: DvmObject<*>? = if (self != null) self.callJniMethodObject(emu, sig, *jniArgs) else cls.callStaticJniMethodObject(emu, sig, *jniArgs)
                 fromNative(o, ret)
             }
             else -> throw UnsupportedOperationException("return type $ret is not supported")
         }
-    }
 
     private fun toNative(vm: VM, v: Any?, type: String, index: Int): Any = when (type) {
         "I", "S", "B", "C" -> when (v) {
@@ -133,3 +202,9 @@ internal class UnidbgRunner(
         workDir?.deleteRecursively()
     }
 }
+
+/** A JNI call the native made failed (a field, method or class the backend cannot serve); its result is not an answer. */
+internal class JniFailureException(message: String, cause: Throwable) : RuntimeException(message, cause)
+
+/** A native call stopped at the call limit. The emulator is left mid-function, so the runner must not be reused. */
+internal class CallLimitException(message: String) : RuntimeException(message)

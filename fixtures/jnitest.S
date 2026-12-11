@@ -14,6 +14,9 @@
 //   static native short   narrowShort()         w0 = 0x18000; a jshort must read as -32768 (N2)
 //   static native char    narrowChar()          w0 = 0x18000; a jchar must read as 0x8000 (N2)
 //   static native boolean narrowBool()          w0 = 2; a jboolean must read as true (N2)
+//   static native boolean narrowBool256()       w0 = 0x100; a jboolean is the low byte, so false
+//   native int            readField()           GetObjectClass, GetFieldID("count", "I"), GetIntField on
+//                                               the receiver: a native that reads its receiver's state
 //
 // Build: scripts/build-fixture.sh (aarch64 GNU binutils, or the NDK's clang when they are not
 // installed - see the script). The result is checked in as src/test/resources/libjnitest.so so
@@ -139,3 +142,42 @@ Java_jnitest_Native_narrowChar:
 Java_jnitest_Native_narrowBool:
     mov     w0, #2                     // 2 - a jboolean must read as true (1)
     ret
+
+    .global Java_jnitest_Native_narrowBool256
+    .type Java_jnitest_Native_narrowBool256, %function
+Java_jnitest_Native_narrowBool256:
+    mov     w0, #0x100                 // 256 - ART keeps the low byte of a jboolean: false
+    ret
+
+    .global Java_jnitest_Native_readField
+    .type Java_jnitest_Native_readField, %function
+Java_jnitest_Native_readField:
+    stp     x29, x30, [sp, #-32]!
+    mov     x29, sp
+    stp     x19, x20, [sp, #16]
+    mov     x19, x0                    // env
+    mov     x20, x1                    // this
+    ldr     x8, [x19]
+    ldr     x8, [x8, #0xf8]            // GetObjectClass
+    mov     x0, x19
+    mov     x1, x20
+    blr     x8
+    mov     x1, x0                     // the receiver's class
+    ldr     x8, [x19]
+    ldr     x8, [x8, #0x2f0]           // GetFieldID
+    mov     x0, x19
+    adr     x2, 1f
+    adr     x3, 2f
+    blr     x8
+    mov     x2, x0                     // the field id
+    ldr     x8, [x19]
+    ldr     x8, [x8, #0x320]           // GetIntField
+    mov     x0, x19
+    mov     x1, x20
+    blr     x8
+    ldp     x19, x20, [sp, #16]
+    ldp     x29, x30, [sp], #32
+    ret
+1:  .asciz  "count"
+2:  .asciz  "I"
+    .align 2

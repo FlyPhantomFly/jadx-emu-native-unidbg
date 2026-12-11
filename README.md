@@ -24,7 +24,7 @@ val vm = ctx.emu.engine.newVm(nativeBridge = bridge)
 
 Look the backend up when you use it, not in `init`. `apk` is the file the library comes from. For a split app that's the arm64 split, `split_config.arm64_v8a.apk`, and not `base.apk`. List the main library first, then any others from the same apk that it needs.
 
-Only the methods you name run. Every other native method behaves as if there were no backend. Settings go in `NativeRequest.options`: `sdk` is the Android SDK level (default 23), `verbose` turns on unidbg's own tracing, and `jni-onload=false` skips a library's `JNI_OnLoad`.
+Only the methods you name run. Every other native method behaves as if there were no backend. Settings go in `NativeRequest.options`: `sdk` is the Android SDK level (default 23), `verbose` turns on unidbg's own tracing, `jni-onload=false` skips a library's `JNI_OnLoad`, and `max-call-millis` limits one native call (default 60000, 0 for no limit). A call stopped at the limit is reported once and the backend refuses later calls, since the emulator was left mid-function.
 
 ## Try a library on its own
 
@@ -45,7 +45,7 @@ Arguments of type int, short, byte, char, boolean, long, String and byte[], and 
 ## What it doesn't
 
 - float and double, other arrays and other object types are refused, so that call stays unknown.
-- Native code that calls back into Java isn't supported yet.
+- Native code that calls back into Java isn't supported yet. Such a call (a field read, a method call, a class lookup) fails, and the method is reported once and left unknown, instead of answering with the -1 unidbg would make up.
 - A library whose code is packed on disk has nothing to run until it's unpacked. Brawl Stars' `libg.so` is one: its code segment isn't real code until the app loads it.
 - A library that detects emulation may behave differently under unidbg.
 - unidbg 0.9.9 hasn't been tried. It needs `UNIDBG_VERSION=0.9.9 UNIDBG_UNICORN2=true` when you build.

@@ -1,5 +1,12 @@
 # Changes
 
+## 0.1.4
+
+- A native whose JNI call fails no longer answers. unidbg catches the exception a refused field read, method call or class lookup raises inside the emulated call and returns -1 as the native's result, so a field-reading native on a fresh receiver used to return a plausible -1. The backend now installs unidbg's default JNI, keeps the first failure of each call and reports the method once, leaving the call unknown. The receiver guard stays: a native can still pass its receiver along without reading it.
+- One native call is limited to `max-call-millis` (default 60000, 0 for no limit). unidbg's own timeout does not end a call, so a watchdog stops the CPU at the deadline. The call is reported once with the limit, and the runner is retired.
+- Narrow results follow ART's JNI return conversion: jbyte and jshort sign-extend, jchar zero-extends, and a jboolean is the low byte, so 0x100 is false and 2 is true. A boolean native returning 2 used to fail.
+- New tests: the narrowing (byte, short, char, both boolean cases), the call limit on a native that never returns, and a field-reading native on a plain and on a relaxed receiver. The arm64 test library gains `narrowBool256` and `readField`.
+
 ## 0.1.3
 
 - The stateful-receiver refusal is now opt-in instead of absolute: the `allow-stateful-receivers` backend option runs a field-carrying receiver on a fresh object for callers who accept that the fields are not reproduced. Refusal stays the default. Each refusal is logged once per method at INFO (it used to be a DEBUG line nobody saw), and a relaxed run says so once per method too. The unpacker's diagnosis names the option on a zero-recovery run.
