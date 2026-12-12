@@ -70,10 +70,16 @@ class NativeFidelityTest {
         assertSame(NotHandled, b.call("jnitest/Native", "readField", "()I", emptyList(), recv))
     }
 
-    @Test fun aRelaxedReceiverStillCannotAnswerAFieldRead() {
-        // allow-stateful-receivers runs the native on a fresh object; a read of the fields it lacks must fail
-        val b = bridge(mapOf("allow-stateful-receivers" to "true"))
+    @Test fun aReceiverWithFieldsStillCannotAnswerAFieldRead() {
+        // the native runs on a fresh object; a read of the fields it lacks must fail, never answer
+        val b = bridge()
         val recv = DvmObject("Ljnitest/Native;").apply { fields["Ljnitest/Native;->count:I"] = 7 }
         assertSame(NotHandled, b.call("jnitest/Native", "readField", "()I", emptyList(), recv))
+    }
+
+    @Test fun aNativeThatIgnoresItsReceiversFieldsAnswers() {
+        val b = bridge()
+        val recv = DvmObject("Ljnitest/Native;").apply { fields["Ljnitest/Native;->count:I"] = 7 }
+        assertEquals(15, b.call("jnitest/Native", "triple", "(I)I", listOf(5), recv))
     }
 }

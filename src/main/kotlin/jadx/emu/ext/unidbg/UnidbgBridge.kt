@@ -10,10 +10,10 @@ import org.slf4j.Logger
  * The engine's view of the backend. Runs the methods in [allowed] and answers [NotHandled] for everything else,
  * so natives that weren't asked for behave exactly as they would with no backend.
  *
- * A receiver that carries fields is refused by default: the backend cannot reproduce an instance's fields in the
- * emulated VM. A native that reads them from the fresh object fails (its JNI call is refused and reported), but one
- * that only passes the receiver along could still act on the wrong object. Callers that accept that set the
- * `allow-stateful-receivers` option; refusals and relaxed runs are logged once per method.
+ * An instance native runs on a fresh unidbg object of the receiver's class. Every JNI call that would read or
+ * change the receiver's state (a field read or write, a method call on it) is refused and reported, so a native that
+ * needs the emulated instance's fields fails instead of answering from the fresh object, and a native that does not
+ * touch them answers as on a device. The fresh object has no identity across calls.
  */
 internal class UnidbgBridge(
     private val allowed: Set<String>,
@@ -23,7 +23,6 @@ internal class UnidbgBridge(
 ) : NativeBridge {
     private val reported = HashSet<String>()
     private val refusals = HashSet<String>()
-    private val relaxedNotes = HashSet<String>()
     @Volatile private var dead = false
     private var deadReason = ""
 
@@ -37,18 +36,6 @@ internal class UnidbgBridge(
         if (args.any { it is UnknownVal } || receiver is UnknownVal) {
             log.debug("unidbg: {}{} skipped, an argument is unknown", key, signature)
             return NotHandled
-        }
-        // The backend cannot reproduce an instance's fields in the emulated VM, so a receiver that carries
-        // state would get silently replaced by a fresh object and a field-reading native would answer with
-        // plausible but wrong data. Refusing it (NotHandled) is the honest default; the allow-stateful-receivers
-        // option runs it anyway on a fresh object. Non-Dvm receivers (host objects, the standalone runner's
-        // marker) and field-less receivers keep running as before.
-        if (receiver is DvmObject && receiver.fields.isNotEmpty()) {
-            if (!options.allowStatefulReceivers) {
-                if (refusals.add(key)) log.info("unidbg: {}{} refused: the receiver carries {} field(s) the backend cannot reproduce; run it anyway with the option allow-stateful-receivers=true", key, signature, receiver.fields.size)
-                return NotHandled
-            }
-            if (relaxedNotes.add(key)) log.info("unidbg: {}{} runs on a fresh object; its {} field(s) are not reproduced (allow-stateful-receivers)", key, signature, receiver.fields.size)
         }
         return try {
             val result = runner.invoke(className, methodName, signature, args, receiver)

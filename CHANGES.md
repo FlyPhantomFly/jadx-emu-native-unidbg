@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.5
+
+- A receiver that carries fields runs instead of being refused. Since 0.1.4 a native that reads or changes its receiver's fields, or calls a method on it, fails loudly on the fresh object, so the refusal no longer protected anything and only stopped natives that never touch the receiver from answering. The `allow-stateful-receivers` option is still accepted, has no effect, and is logged once.
+- New tests: a native that ignores its receiver's fields answers, a field read on a receiver with fields still fails, and the old option is accepted.
+
 ## 0.1.4
 
 - A native whose JNI call fails no longer answers. unidbg catches the exception a refused field read, method call or class lookup raises inside the emulated call and returns -1 as the native's result, so a field-reading native on a fresh receiver used to return a plausible -1. The backend now installs unidbg's default JNI, keeps the first failure of each call and reports the method once, leaving the call unknown. The receiver guard stays: a native can still pass its receiver along without reading it.

@@ -5,11 +5,12 @@ internal data class BackendOptions(
     val sdk: Int = 23,
     val verbose: Boolean = false,
     val jniOnLoad: Boolean = true,
-    val allowStatefulReceivers: Boolean = false,
     val maxCallMillis: Long = 60_000,   // one native call; 0 means no limit
+    val obsolete: List<String> = emptyList(),
 ) {
     companion object {
         val KNOWN = listOf("sdk", "verbose", "jni-onload", "allow-stateful-receivers", "max-call-millis")
+        val OBSOLETE = setOf("allow-stateful-receivers")
 
         fun parse(raw: Map<String, String>): BackendOptions {
             val unknown = raw.keys - KNOWN.toSet()
@@ -19,7 +20,8 @@ internal data class BackendOptions(
                 sdk = raw["sdk"]?.let { it.trim().toIntOrNull() ?: throw IllegalArgumentException("option sdk must be a number, got '$it'") } ?: defaults.sdk,
                 verbose = flag(raw, "verbose", defaults.verbose),
                 jniOnLoad = flag(raw, "jni-onload", defaults.jniOnLoad),
-                allowStatefulReceivers = flag(raw, "allow-stateful-receivers", defaults.allowStatefulReceivers),
+                // accepted for old configs; receivers with fields always run now (a read of them fails loudly)
+                obsolete = raw.keys.filter { it in OBSOLETE },
                 maxCallMillis = raw["max-call-millis"]?.let { it.trim().toLongOrNull()?.takeIf { n -> n >= 0 } ?: throw IllegalArgumentException("option max-call-millis must be a number of milliseconds (0 for no limit), got '$it'") } ?: defaults.maxCallMillis,
             )
         }

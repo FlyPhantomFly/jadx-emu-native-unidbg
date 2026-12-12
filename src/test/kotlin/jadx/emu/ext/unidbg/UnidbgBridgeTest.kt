@@ -26,8 +26,6 @@ class UnidbgBridgeTest {
 
     private fun bridge(f: Fake) = UnidbgBridge(allowed, f, BackendOptions(), log)
 
-    private fun relaxed(f: Fake) = UnidbgBridge(allowed, f, BackendOptions(allowStatefulReceivers = true), log)
-
     @Test
     fun anAllowedMethodRunsAndItsResultIsReturned() {
         val f = Fake(result = "plain")
@@ -68,28 +66,21 @@ class UnidbgBridgeTest {
     }
 
     @Test
-    fun anInstanceReceiverWithFieldsIsRefusedRatherThanRunAgainstAFreshObject() {
-        val f = Fake()
-        val recv = DvmObject("Lcom/foo/Bar;").apply { fields["key"] = 7 }
-        assertSame(NotHandled, bridge(f).call("com/foo/Bar", "decrypt", "(I)I", listOf(1), recv))
-        assertTrue(f.calls.isEmpty())
-    }
-
-    @Test
-    fun aStatefulReceiverRunsOnAFreshObjectWhenTheOptionIsSet() {
+    fun aReceiverWithFieldsRuns() {
+        // a native that needs the fields fails loudly in the runner (NativeFidelityTest), so the bridge lets it run
         val f = Fake(result = "plain")
         val recv = DvmObject("Lcom/foo/Bar;").apply { fields["key"] = 7 }
-        assertEquals("plain", relaxed(f).call("com/foo/Bar", "decrypt", "(I)Ljava/lang/String;", listOf(1), recv))
+        assertEquals("plain", bridge(f).call("com/foo/Bar", "decrypt", "(I)Ljava/lang/String;", listOf(1), recv))
         assertEquals(1, f.calls.size)
     }
 
     @Test
-    fun aRefusalIsLoggedOncePerMethod() {
-        val f = Fake()
+    fun theOldReceiverOptionIsAcceptedAndHasNoEffect() {
+        val o = BackendOptions.parse(mapOf("allow-stateful-receivers" to "false"))
+        assertEquals(listOf("allow-stateful-receivers"), o.obsolete)
+        val f = Fake(result = "plain")
         val recv = DvmObject("Lcom/foo/Bar;").apply { fields["key"] = 7 }
-        val b = bridge(f)
-        repeat(3) { assertSame(NotHandled, b.call("com/foo/Bar", "decrypt", "(I)I", listOf(1), recv)) }
-        assertTrue(f.calls.isEmpty())
+        assertEquals("plain", UnidbgBridge(allowed, f, o, log).call("com/foo/Bar", "decrypt", "(I)Ljava/lang/String;", listOf(1), recv))
     }
 
     @Test

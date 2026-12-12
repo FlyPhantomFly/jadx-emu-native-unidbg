@@ -22,6 +22,7 @@ internal class UnidbgBackend(private val log: Logger) : NativeBackend {
             require(Jni.isMethodKey(m)) { "method '$m' should look like Lcom/foo/Bar;->decrypt" }
         }
         val options = BackendOptions.parse(request.options)
+        if (options.obsolete.isNotEmpty()) log.info("unidbg: option(s) {} no longer have an effect: a receiver with fields always runs, and a native that reads them fails loudly", options.obsolete)
         val dir = Files.createTempDirectory("jadx-emu-unidbg").toFile()
         dir.deleteOnExit()   // fallback: closed runners remove it in close(); this covers crashed JVM exits
         val libs = try {

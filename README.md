@@ -40,7 +40,7 @@ Real-target proof: Target 2026.44.0 exports `BLECore.decrypt(IIII)J` in `libmodu
 
 ## What it handles
 
-Arguments of type int, short, byte, char, boolean, long, String and byte[], and results of those types or void, for static and instance methods. arm64-v8a is what's tested; armeabi-v7a has its own 32-bit test library. The allow-list is by class and method name, so every overload of a named method runs; a receiver that carries fields is refused unless the `allow-stateful-receivers` option is set, because the backend cannot reproduce the receiver's fields.
+Arguments of type int, short, byte, char, boolean, long, String and byte[], and results of those types or void, for static and instance methods. arm64-v8a is what's tested; armeabi-v7a has its own 32-bit test library. The allow-list is by class and method name, so every overload of a named method runs; an instance native runs on a fresh object of its class, so a native that reads or changes its receiver's fields, or calls a method on it, fails and its call stays unknown, while one that does not touch them answers as on a device.
 
 ## What it doesn't
 
