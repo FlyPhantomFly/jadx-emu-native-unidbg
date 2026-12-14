@@ -18,5 +18,10 @@ if [ -x "${NDK:-/nonexistent}/clang" ]; then
 else
   as64; as32
 fi
+# the field and buffer fixture is C, and the NDK's clang is the only toolchain it is built with
+if [ -x "${NDK:-/nonexistent}/clang" ]; then
+  "$NDK/clang" -target aarch64-linux-android29 -shared -fPIC -O1 -Wl,-soname,libjnifields.so -Wl,-z,noexecstack -o "$HERE/src/test/resources/libjnifields.so" "$HERE/fixtures/jnifields.c"
+  echo "built $HERE/src/test/resources/libjnifields.so ($(wc -c < "$HERE/src/test/resources/libjnifields.so") bytes)"
+fi
 echo "built $HERE/src/test/resources/libjnitest.so ($(wc -c < "$HERE/src/test/resources/libjnitest.so") bytes)"
 echo "built $HERE/src/test/resources/libjnitest32.so ($(wc -c < "$HERE/src/test/resources/libjnitest32.so") bytes)"

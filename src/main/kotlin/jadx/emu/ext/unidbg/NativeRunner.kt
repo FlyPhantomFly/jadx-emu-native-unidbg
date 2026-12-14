@@ -1,5 +1,7 @@
 package jadx.emu.ext.unidbg
 
+import jadx.plugins.emu.exec.NativeObjects
+
 /** Runs one native method. The unidbg implementation is [UnidbgRunner]; tests use a fake. */
 internal interface NativeRunner : AutoCloseable {
     /**
@@ -8,4 +10,8 @@ internal interface NativeRunner : AutoCloseable {
      * @throws Exception when the call can't be made or the native code fails
      */
     fun invoke(className: String, method: String, signature: String, args: List<Any?>, receiver: Any?): Any?
+
+    /** The same call with the engine's objects reachable. A runner that cannot use them runs the plain call. */
+    fun invoke(className: String, method: String, signature: String, args: List<Any?>, receiver: Any?, objects: NativeObjects): Any? =
+        invoke(className, method, signature, args, receiver)
 }

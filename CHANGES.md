@@ -1,5 +1,12 @@
 # Changes
 
+## 0.1.6
+
+- A native reaches the fields of the emulated objects it is called with. An object argument or receiver is passed to unidbg as a handle on the engine's object, and the native's field reads and writes (int, long, float, boolean, byte reads, object, String) go to the engine's fields, with a field of a superclass found through the subclass. Writes are held until the call has returned and then applied together; a call that fails changes nothing. A field the engine marked unknown, an unset reference read as the engine's null, and a field or type the backend cannot map fail the call instead of answering. Needs engine 0.4.32.
+- A `ByteBuffer` argument works. `remaining`, `limit`, `position`, `capacity`, `isDirect`, `hasArray` and `array` are answered; `GetDirectBufferAddress` and `GetDirectBufferCapacity`, which unidbg leaves to return -1, give a direct buffer an address in emulator memory and copy what the native wrote back to the buffer, and answer NULL and -1 for a buffer without memory of its own, as JNI does. arm64 only.
+- A `ClassLoader` argument is an opaque handle, and an `Object` result that is an emulated object, a host object the app passed in, a String or a byte array comes back as that value, so a native that returns its argument returns the same emulated object.
+- New tests: `FieldMarshalTest` (14 cases) with a new C fixture, `fixtures/jnifields.c`, built with the NDK by `scripts/build-fixture.sh`.
+
 ## 0.1.5
 
 - A receiver that carries fields runs instead of being refused. Since 0.1.4 a native that reads or changes its receiver's fields, or calls a method on it, fails loudly on the fresh object, so the refusal no longer protected anything and only stopped natives that never touch the receiver from answering. The `allow-stateful-receivers` option is still accepted, has no effect, and is logged once.

@@ -10,6 +10,7 @@ import com.github.unidbg.linux.android.dvm.Jni as UnidbgJni
 import com.github.unidbg.linux.android.dvm.StringObject
 import com.github.unidbg.linux.android.dvm.VM
 import com.github.unidbg.linux.android.dvm.array.ByteArray as UnidbgByteArray
+import jadx.plugins.emu.exec.NativeObjects
 import java.io.File
 
 /**
@@ -26,7 +27,9 @@ internal class UnidbgRunner(
 ) : NativeRunner {
     private var emulator: AndroidEmulator? = null
     private var vm: VM? = null
+    private var direct: DirectBuffers? = null
     private var loadError: Throwable? = null
+    private val engineJni = EngineJni()
 
     @Synchronized
     private fun ready(): Pair<AndroidEmulator, VM> {
@@ -42,7 +45,7 @@ internal class UnidbgRunner(
             // The default JNI throws for every field, method and class it cannot serve. unidbg catches that exception
             // inside the emulated call and returns -1 as if the native had answered, so the proxy keeps the first
             // failure of each call and invoke() rethrows it: such a native fails loudly instead of answering -1.
-            v.setJni(recordingJni())
+            v.setJni(recordingJni(engineJni))
             for (lib in libs.asReversed()) {       // dependencies first, the primary library last
                 try {
                     v.loadLibrary(lib, options.jniOnLoad)
@@ -50,6 +53,7 @@ internal class UnidbgRunner(
                     throw IllegalStateException("could not load ${lib.name}: $t", t)
                 }
             }
+            direct = DirectBuffers.install(e, v)
             emulator = e                            // the fields are only set once everything succeeded
             vm = v
             return e to v
@@ -76,24 +80,45 @@ internal class UnidbgRunner(
     }
 
     @Synchronized
-    override fun invoke(className: String, method: String, signature: String, args: List<Any?>, receiver: Any?): Any? {
+    override fun invoke(className: String, method: String, signature: String, args: List<Any?>, receiver: Any?): Any? =
+        invokeWith(className, method, signature, args, receiver, null)
+
+    @Synchronized
+    override fun invoke(className: String, method: String, signature: String, args: List<Any?>, receiver: Any?, objects: NativeObjects): Any? =
+        invokeWith(className, method, signature, args, receiver, objects)
+
+    private fun invokeWith(className: String, method: String, signature: String, args: List<Any?>, receiver: Any?, objects: NativeObjects?): Any? {
         val (emu, vm) = ready()
         val types = Jni.argTypes(signature)
         require(args.size == types.size) { "$method$signature takes ${types.size} argument(s), got ${args.size}" }
-        val jniArgs = types.mapIndexed { i, t -> toNative(vm, args[i], t, i) }.toTypedArray()
+        val state = CallObjects(vm, objects, direct != null)
+        val jniArgs = types.mapIndexed { i, t -> toNative(vm, state, args[i], t, i) }.toTypedArray()
         val cls = vm.resolveClass(className)
         val sig = method + signature          // unidbg wants "name(args)ret"
-        val self: DvmObject<*>? = if (receiver != null) cls.newObject(null) else null
+        val self: DvmObject<*>? = when {
+            receiver == null -> null
+            receiver is jadx.plugins.emu.exec.runtime.DvmObject && objects != null -> state.wrapReceiver(receiver, cls)
+            else -> cls.newObject(null)
+        }
         jniFailure = null
-        val r = withLimit(emu, method + signature) { call(emu, cls, self, sig, signature, jniArgs) }
-        jniFailure?.let { throw JniFailureException("$method$signature: the native's JNI call failed: $it", it) }
+        engineJni.call = state
+        val r = try {
+            withLimit(emu, method + signature) { call(emu, cls, self, sig, signature, jniArgs, state) }
+        } catch (t: Throwable) {
+            state.discard(); direct?.discard()
+            throw t
+        } finally {
+            engineJni.call = null
+        }
+        jniFailure?.let { state.discard(); direct?.discard(); throw JniFailureException("$method$signature: the native's JNI call failed: $it", it) }
+        state.commit()
+        direct?.commit()
         return r
     }
 
     @Volatile private var jniFailure: Throwable? = null
 
-    private fun recordingJni(): UnidbgJni {
-        val base = object : AbstractJni() {}
+    private fun recordingJni(base: AbstractJni): UnidbgJni {
         return java.lang.reflect.Proxy.newProxyInstance(UnidbgJni::class.java.classLoader, arrayOf(UnidbgJni::class.java)) { _, m, a ->
             try {
                 m.invoke(base, *(a ?: emptyArray()))
@@ -137,7 +162,7 @@ internal class UnidbgRunner(
         }
     }
 
-    private fun call(emu: AndroidEmulator, cls: com.github.unidbg.linux.android.dvm.DvmClass, self: DvmObject<*>?, sig: String, signature: String, jniArgs: Array<Any>): Any? =
+    private fun call(emu: AndroidEmulator, cls: com.github.unidbg.linux.android.dvm.DvmClass, self: DvmObject<*>?, sig: String, signature: String, jniArgs: Array<Any>, state: CallObjects): Any? =
         when (val ret = Jni.returnType(signature)) {
             "V" -> { if (self != null) self.callJniMethod(emu, sig, *jniArgs) else cls.callStaticJniMethod(emu, sig, *jniArgs); Unit }
             // ART converts a JNI return to its declared type: jbyte and jshort sign-extend, jchar zero-extends,
@@ -153,14 +178,14 @@ internal class UnidbgRunner(
                 }
             }
             "J" -> if (self != null) self.callJniMethodLong(emu, sig, *jniArgs) else cls.callStaticJniMethodLong(emu, sig, *jniArgs)
-            "Ljava/lang/String;", "[B" -> {
+            else -> {
+                if (!ret.startsWith("L") && ret != "[B") throw UnsupportedOperationException("return type $ret is not supported")
                 val o: DvmObject<*>? = if (self != null) self.callJniMethodObject(emu, sig, *jniArgs) else cls.callStaticJniMethodObject(emu, sig, *jniArgs)
-                fromNative(o, ret)
+                fromNative(o, ret, state)
             }
-            else -> throw UnsupportedOperationException("return type $ret is not supported")
         }
 
-    private fun toNative(vm: VM, v: Any?, type: String, index: Int): Any = when (type) {
+    private fun toNative(vm: VM, state: CallObjects, v: Any?, type: String, index: Int): Any = when (type) {
         "I", "S", "B", "C" -> when (v) {
             is Int -> v
             is Short -> v.toInt()
@@ -181,17 +206,20 @@ internal class UnidbgRunner(
         }
         "Ljava/lang/String;" -> if (v == null) 0 else StringObject(vm, v as? String ?: bad(index, type, v))
         "[B" -> if (v == null) 0 else UnidbgByteArray(vm, v as? ByteArray ?: bad(index, type, v))
-        else -> throw UnsupportedOperationException("argument ${index + 1} has type $type, which is not supported")
+        else -> if (type.startsWith("L") && v != null) {
+            try { state.wrap(v, type) ?: 0 } catch (e: UnsupportedOperationException) { throw UnsupportedOperationException("argument ${index + 1} has type $type, which is not supported: ${e.message}") }
+        } else if (type.startsWith("L")) 0
+        else throw UnsupportedOperationException("argument ${index + 1} has type $type, which is not supported")
     }
 
     private fun bad(index: Int, type: String, v: Any?): Nothing =
         throw IllegalArgumentException("argument ${index + 1} should be $type, got ${v?.javaClass?.simpleName ?: "null"}")
 
-    private fun fromNative(o: DvmObject<*>?, type: String): Any? = when {
+    private fun fromNative(o: DvmObject<*>?, type: String, state: CallObjects): Any? = when {
         o == null -> null
-        type == "Ljava/lang/String;" -> o.value as? String
+        type == "Ljava/lang/String;" -> o.value as? String ?: throw UnsupportedOperationException("the native returned a ${o.value?.javaClass?.simpleName} for a String")
         type == "[B" -> o.value as? ByteArray
-        else -> throw UnsupportedOperationException("return type $type is not supported")
+        else -> state.unwrap(o)
     }
 
     @Synchronized

@@ -6,7 +6,7 @@ On its own it does nothing. It registers itself as the backend `unidbg`, and an 
 
 ## Install
 
-You need the jadx-emu 0.4.4 engine installed and published to `~/.m2`. See its README.
+You need the jadx-emu 0.4.32 engine installed and published to `~/.m2`. See its README.
 
 ```
 ./scripts/deploy.sh
@@ -40,12 +40,12 @@ Real-target proof: Target 2026.44.0 exports `BLECore.decrypt(IIII)J` in `libmodu
 
 ## What it handles
 
-Arguments of type int, short, byte, char, boolean, long, String and byte[], and results of those types or void, for static and instance methods. arm64-v8a is what's tested; armeabi-v7a has its own 32-bit test library. The allow-list is by class and method name, so every overload of a named method runs; an instance native runs on a fresh object of its class, so a native that reads or changes its receiver's fields, or calls a method on it, fails and its call stays unknown, while one that does not touch them answers as on a device.
+Arguments of type int, short, byte, char, boolean, long, String and byte[], emulated objects, `ByteBuffer` and `ClassLoader`, and results of those types or void, for static and instance methods. arm64-v8a is what's tested; armeabi-v7a has its own 32-bit test library and takes no `ByteBuffer`. The allow-list is by class and method name, so every overload of a named method runs. An emulated object, as an argument or as the receiver, reaches the native with its fields: the native's field reads and writes go to the emulated object, and the writes are applied when the call returns, so a native that fails half way changes nothing. A field the engine cannot vouch for, a field type unidbg has no accessor for (byte, short, char) and a field that does not exist fail the call, which stays unknown. A `ByteBuffer` answers `remaining`, `limit`, `position`, `capacity`, `isDirect`, `hasArray` and `array`; a direct buffer has an address in emulator memory and what the native writes into it is copied back. A `ClassLoader` is an opaque handle: a native that calls methods on it fails.
 
 ## What it doesn't
 
 - float and double, other arrays and other object types are refused, so that call stays unknown.
-- Native code that calls back into Java isn't supported yet. Such a call (a field read, a method call, a class lookup) fails, and the method is reported once and left unknown, instead of answering with the -1 unidbg would make up.
+- Native code that calls back into Java is supported only for the fields of emulated objects and the `ByteBuffer` calls above. Any other call (a method call, a class lookup, a static field) fails, and the method is reported once and left unknown, instead of answering with the -1 unidbg would make up.
 - A library whose code is packed on disk has nothing to run until it's unpacked. Brawl Stars' `libg.so` is one: its code segment isn't real code until the app loads it.
 - A library that detects emulation may behave differently under unidbg.
 - unidbg 0.9.9 hasn't been tried. It needs `UNIDBG_VERSION=0.9.9 UNIDBG_UNICORN2=true` when you build.

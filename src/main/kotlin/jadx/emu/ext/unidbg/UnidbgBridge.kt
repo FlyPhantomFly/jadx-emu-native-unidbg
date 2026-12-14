@@ -1,6 +1,7 @@
 package jadx.emu.ext.unidbg
 
 import jadx.plugins.emu.exec.NativeBridge
+import jadx.plugins.emu.exec.NativeObjects
 import jadx.plugins.emu.exec.NotHandled
 import jadx.plugins.emu.exec.runtime.DvmObject
 import jadx.plugins.emu.exec.runtime.UnknownVal
@@ -26,7 +27,13 @@ internal class UnidbgBridge(
     @Volatile private var dead = false
     private var deadReason = ""
 
-    override fun call(className: String, methodName: String, signature: String, args: List<Any?>, receiver: Any?): Any? {
+    override fun call(className: String, methodName: String, signature: String, args: List<Any?>, receiver: Any?): Any? =
+        run(className, methodName, signature, args, receiver, null)
+
+    override fun call(className: String, methodName: String, signature: String, args: List<Any?>, receiver: Any?, objects: NativeObjects): Any? =
+        run(className, methodName, signature, args, receiver, objects)
+
+    private fun run(className: String, methodName: String, signature: String, args: List<Any?>, receiver: Any?, objects: NativeObjects?): Any? {
         val key = Jni.key(className, methodName)
         if (key !in allowed) return NotHandled
         if (dead) {
@@ -38,7 +45,7 @@ internal class UnidbgBridge(
             return NotHandled
         }
         return try {
-            val result = runner.invoke(className, methodName, signature, args, receiver)
+            val result = if (objects != null) runner.invoke(className, methodName, signature, args, receiver, objects) else runner.invoke(className, methodName, signature, args, receiver)
             log.debug("unidbg: {}{} -> {}", key, signature, describe(result))
             result
         } catch (e: Exception) {
